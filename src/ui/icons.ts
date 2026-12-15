@@ -6,8 +6,10 @@ export const icons = {
   micOff: svg('<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/><path d="m4 3.5 16 17"/>'),
   info: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 7.75v.01"/>'),
   mic: svg('<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/>'),
-  // Send: a paper plane, drawn as an outline in the same line style as the other icons.
-  send: svg('<path d="M20.5 3.5 3.9 10.1a.6.6 0 0 0 0 1.1l6.6 2.8 2.8 6.6a.6.6 0 0 0 1.1 0Z"/><path d="m20.5 3.5-10 10.5"/>'),
+  // Send: an arrow pointing up, with its shaft, not a bare chevron.
+  send: svg('<path d="M12 19.5V5"/><path d="m5.5 11.5 6.5-6.5 6.5 6.5"/>'),
+  // Done speaking: keeps what was said in the text field.
+  check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   chevron: svg('<path d="m6 9 6 6 6-6"/>'),
   // 3 units in a 24-unit drawing shown at 16px: 2px thick lines, with round ends.
   pause: svg('<path d="M8.25 7v10" stroke-width="3"/><path d="M15.75 7v10" stroke-width="3"/>'),

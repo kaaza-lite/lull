@@ -23,7 +23,11 @@ function recognitionClass(): (new () => Recognition) | null {
 export const speechSupported = (): boolean => recognitionClass() !== null;
 
 export interface Listener {
-  toggle: () => void;
+  /** Starts listening. Does nothing if it already is. */
+  start: () => void;
+  /** Stops listening and keeps the last words still on their way. */
+  finish: () => void;
+  /** Stops listening and drops any words still on their way. */
   stop: () => void;
   setLanguage: (code: string) => void;
 }
@@ -131,13 +135,12 @@ export function createListener(options: {
       recognition.onresult = null;
       recognition.stop();
     },
-    toggle() {
-      if (wanted) {
-        // Stopping by hand keeps any last words still on their way.
-        wanted = false;
-        recognition?.stop();
-        return;
-      }
+    finish() {
+      wanted = false;
+      recognition?.stop();
+    },
+    start() {
+      if (wanted) return;
       wanted = true;
       quickEnds = 0;
       options.onChange(true);

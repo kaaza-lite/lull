@@ -1,6 +1,7 @@
 import { helpForThisDevice } from '../config/helplines';
 import { emotions, type Emotion, type EmotionId } from '../config/emotions';
 import { DEFAULT_SESSION_MINUTES, SESSION_MINUTES, type SessionMinutes } from '../breath/rhythm';
+import { showTechniqueMenu, techniqueFor, techniqueOrder, urgency, type TechniqueId } from '../config/techniques';
 import { speechLanguages } from '../config/speech';
 import { formatWhen, spansYears, type HistoryEntry } from '../history';
 import { strings } from '../i18n/strings';
@@ -10,7 +11,12 @@ import { speechSupported } from './speech';
 export interface ShellHandlers {
   onToggle: (emotion: Emotion) => void;
   onSend: (text: string) => void;
+  /** The mic was pressed to start listening. */
   onMic: () => void;
+  /** The X while listening: stop, and drop what was said. */
+  onMicCancel: () => void;
+  /** The tick while listening: stop, and keep what was said in the text field. */
+  onMicDone: () => void;
   onSwitchLanguage: () => void;
   onLength: (minutes: SessionMinutes) => void;
   onStop: () => void;
@@ -19,14 +25,26 @@ export interface ShellHandlers {
   /** The open area around the circle was pressed. */
   onArea: () => void;
   onToggleMute: () => boolean;
+  /** A technique was chosen from the menu under the circle. */
+  onTechnique: (id: TechniqueId) => void;
+  /** After a session: keep breathing with the feelings that remain. */
+  onContinue: () => void;
+  /** After a session: the person feels better. */
+  onDone: () => void;
 }
+
+export type ShellMode = 'resting' | 'breathing' | 'checkin';
 
 export interface Shell {
   root: HTMLElement;
   dock: HTMLElement;
   setSelected: (selected: ReadonlySet<EmotionId>) => void;
-  /** Switches between the opening screen and a session, settling the greeting softly. */
-  setMode: (mode: 'resting' | 'breathing') => void;
+  /** Switches between the opening screen, a session and the check-in after it, settling the greeting softly. */
+  setMode: (mode: ShellMode) => void;
+  /** Shows which technique is breathing now, under the circle. */
+  setTechnique: (id: TechniqueId) => void;
+  /** What "Keep breathing" will use after a session, or null when no feeling remains. */
+  setNextTechnique: (id: TechniqueId | null) => void;
   /** What pressing the open area does right now, for screen readers. */
   setAreaLabel: (label: string) => void;
   /** Turns Pause into Resume while the breathing is paused, and back. */
@@ -60,6 +78,45 @@ function greetingForNow(): string {
   return strings.greeting.evening;
 }
 
+/** "Angry, Overwhelmed": the feelings a technique is chosen for, named and ordered as on the pills. */
+function feelingsFor(id: TechniqueId): string {
+  return emotions
+    .filter((emotion) => techniqueFor[emotion.id] === id)
+    .map((emotion) => strings.emotions[emotion.id])
+    .join(', ');
+}
+
+/** "panicking, then anxious, angry, … and sad": the order of urgency, from the techniques settings. */
+function urgencyOrder(): string {
+  const names = urgency.map((id) => strings.emotions[id].toLowerCase());
+  const [first, ...rest] = names;
+  if (!rest.length) return first;
+  const tail = rest.length > 1 ? `${rest.slice(0, -1).join(', ')} ${strings.about.and} ${rest[rest.length - 1]}` : rest[0];
+  return `${first}, ${strings.about.then} ${tail}`;
+}
+
+/** The About window's part on breathing: each technique, who it's for, and how Lull chooses. */
+function aboutBreathing(): string {
+  const list = techniqueOrder
+    .map((id) => {
+      const forWhom = feelingsFor(id);
+      return `<li>
+        <p class="about__technique">${strings.techniques[id].name}</p>
+        ${forWhom ? `<p class="about__for">${forWhom}</p>` : ''}
+        <p class="about__detail"><span class="about__steps">${strings.techniques[id].steps}.</span> ${strings.about.why[id]}</p>
+      </li>`;
+    })
+    .join('');
+  return `
+    <h3 class="about__heading">${strings.about.techniquesTitle}</h3>
+    <p>${strings.about.techniquesIntro}</p>
+    <ul class="about__techniques">${list}</ul>
+    <h3 class="about__heading">${strings.about.mixTitle}</h3>
+    <p>${strings.about.mix.replace('{order}', urgencyOrder())}</p>
+    <p>${strings.about.checkIn}</p>
+    <p>${strings.about.smooth}</p>`;
+}
+
 /** The app's one screen. The greeting, feelings and text field stay at the bottom at all times. */
 export function createShell(handlers: ShellHandlers): Shell {
   const root = document.createElement('main');
@@ -67,7 +124,7 @@ export function createShell(handlers: ShellHandlers): Shell {
   root.dataset.mode = 'resting';
 
   const micButton = speechSupported()
-    ? `<button type="button" class="icon-button language" data-language></button><button type="button" class="icon-button" data-mic aria-label="${strings.composer.mic}" aria-pressed="false">${icons.micOff}</button>`
+    ? `<button type="button" class="icon-button language" data-language></button><button type="button" class="icon-button" data-mic aria-label="${strings.composer.mic}">${icons.micOff}</button><button type="button" class="icon-button mic-done is-gone" data-mic-done aria-label="${strings.composer.micDone}" tabindex="-1">${icons.check}</button>`
     : '';
 
   const help = helpForThisDevice();
@@ -107,6 +164,20 @@ export function createShell(handlers: ShellHandlers): Shell {
       <button type="button" class="session__pause" data-pause aria-label="${strings.breath.pause}">${icons.pause}</button>
       <button type="button" class="session__stop" data-stop aria-label="${strings.breath.stopLabel}">${icons.stop}</button>
     </div>
+    <div class="technique" data-technique${showTechniqueMenu ? '' : ' hidden'}>
+      <button type="button" class="technique__toggle" data-technique-toggle aria-expanded="false" aria-controls="technique-menu"><span data-technique-value></span>${icons.chevron}</button>
+      <div class="technique__menu" id="technique-menu" role="group" aria-label="${strings.techniques.menu}">
+        ${techniqueOrder.map((id) => `<button type="button" class="technique__option" data-technique-id="${id}" aria-pressed="false"><span>${strings.techniques[id].name}</span><span class="technique__steps">${strings.techniques[id].steps}</span></button>`).join('')}
+      </div>
+    </div>
+    <div class="checkin" data-checkin>
+      <h2 class="checkin__title">${strings.checkIn.title}</h2>
+      <p class="checkin__hint">${strings.checkIn.hint}</p>
+      <div class="checkin__actions">
+        <button type="button" class="checkin__button" data-continue><span>${strings.checkIn.more}</span><span class="checkin__technique" data-continue-technique></span></button>
+        <button type="button" class="checkin__button" data-done>${strings.checkIn.done}</button>
+      </div>
+    </div>
     <p class="cue" aria-hidden="true"><span class="cue__clear"></span><span class="cue__liquid"></span></p>
     <p class="sr-only" role="status" data-status></p>
     <header class="topbar">
@@ -123,24 +194,33 @@ export function createShell(handlers: ShellHandlers): Shell {
         <textarea rows="1" aria-label="${strings.composer.label}" placeholder="${strings.composer.placeholder}"
           autocomplete="off" autocapitalize="sentences" spellcheck="false"></textarea>
         ${micButton}
-        <button type="submit" class="icon-button send" aria-label="${strings.composer.send}" aria-disabled="true">${icons.send}</button>
+        <button type="submit" class="icon-button send is-gone" aria-label="${strings.composer.send}" aria-disabled="true" tabindex="-1">${icons.send}</button>
       </form>
       <section class="history" aria-label="${strings.history.label}">
         <button type="button" class="history__toggle" data-history-toggle aria-expanded="false" aria-controls="history-panel">${strings.history.toggle}${icons.chevron}</button>
         <div class="history__panel" id="history-panel" aria-labelledby="history-title">
-          <div class="history__head">
-            <h2 class="history__title" id="history-title">${strings.history.toggle}</h2>
-            <button type="button" class="icon-button dialog__x" data-history-close aria-label="${strings.history.close}">${icons.close}</button>
-          </div>
-          <div class="history__clip">
-            <ul class="history__list" tabindex="0" aria-label="${strings.history.label}"></ul>
+          <div class="history__inner">
+            <div class="history__head">
+              <h2 class="history__title" id="history-title">${strings.history.toggle}</h2>
+              <button type="button" class="icon-button dialog__x" data-history-close aria-label="${strings.history.close}">${icons.close}</button>
+            </div>
+            <div class="history__clip">
+              <ul class="history__list" tabindex="0" aria-label="${strings.history.label}"></ul>
+            </div>
           </div>
         </div>
       </section>
     </div>
-    <dialog class="dialog dialog--about" data-about-dialog aria-labelledby="about-title" closedby="none">
+    <dialog class="dialog dialog--about" data-about-dialog aria-labelledby="about-title" closedby="none" tabindex="-1">
       <h2 id="about-title">${strings.about.title.replace(strings.appName, `<span class="brand-word">${strings.appName}</span>`)}</h2>
-      ${strings.about.body.map((line) => `<p>${line}</p>`).join('')}
+      <div class="about__clip" data-about-clip>
+        <div class="about__scroll" data-about-scroll tabindex="0" aria-labelledby="about-title">
+          <p>${strings.about.intro}</p>
+          ${aboutBreathing()}
+          <h3 class="about__heading">${strings.about.notesTitle}</h3>
+          ${strings.about.body.map((line) => `<p>${line}</p>`).join('')}
+        </div>
+      </div>
       <button type="button" class="icon-button dialog__x" data-about-close aria-label="${strings.about.close}">${icons.close}</button>
     </dialog>
     <dialog class="dialog dialog--support" data-support-dialog aria-labelledby="support-title" tabindex="-1">
@@ -178,10 +258,27 @@ export function createShell(handlers: ShellHandlers): Shell {
   const form = root.querySelector<HTMLFormElement>('.composer')!;
   const textarea = root.querySelector<HTMLTextAreaElement>('textarea')!;
   const send = root.querySelector<HTMLButtonElement>('.send')!;
+  const mic = root.querySelector<HTMLButtonElement>('[data-mic]');
+  const micDone = root.querySelector<HTMLButtonElement>('[data-mic-done]');
+  let listening = false;
+  /** Slides a button in or out of the field. A gone button can't be reached by Tab either. */
+  const showButton = (button: HTMLButtonElement | null, shown: boolean) => {
+    if (!button) return;
+    button.classList.toggle('is-gone', !shown);
+    button.tabIndex = shown ? 0 : -1;
+    button.setAttribute('aria-hidden', String(!shown));
+  };
+  /**
+   * The buttons on the right of the field: the mic alone while it's empty, the send
+   * arrow beside it once there are words, and while listening an X and a tick instead.
+   */
   const syncDraft = () => {
     textarea.style.height = 'auto';
     textarea.style.height = `${textarea.scrollHeight}px`;
-    send.setAttribute('aria-disabled', String(textarea.value.trim().length === 0));
+    const empty = textarea.value.trim().length === 0;
+    send.setAttribute('aria-disabled', String(empty));
+    showButton(send, !empty && !listening);
+    showButton(micDone, listening);
   };
   textarea.addEventListener('input', syncDraft);
   textarea.addEventListener('keydown', (event) => {
@@ -202,8 +299,8 @@ export function createShell(handlers: ShellHandlers): Shell {
     textarea.blur();
     handlers.onSend(text);
   });
-  const mic = root.querySelector<HTMLButtonElement>('[data-mic]');
-  mic?.addEventListener('click', handlers.onMic);
+  mic?.addEventListener('click', () => (listening ? handlers.onMicCancel() : handlers.onMic()));
+  micDone?.addEventListener('click', handlers.onMicDone);
   const languageButton = root.querySelector<HTMLButtonElement>('[data-language]');
   languageButton?.addEventListener('click', handlers.onSwitchLanguage);
 
@@ -258,6 +355,49 @@ export function createShell(handlers: ShellHandlers): Shell {
     },
     true,
   );
+  // The breathing technique: a small menu under the circle that opens upwards.
+  const technique = root.querySelector<HTMLElement>('[data-technique]')!;
+  const techniqueToggle = root.querySelector<HTMLButtonElement>('[data-technique-toggle]')!;
+  const techniqueValue = root.querySelector<HTMLElement>('[data-technique-value]')!;
+  const techniqueOptions = [...root.querySelectorAll<HTMLButtonElement>('[data-technique-id]')];
+  const setTechniqueOpen = (open: boolean) => {
+    technique.classList.toggle('is-open', open);
+    techniqueToggle.setAttribute('aria-expanded', String(open));
+  };
+  techniqueToggle.addEventListener('click', () => setTechniqueOpen(!technique.classList.contains('is-open')));
+  techniqueOptions.forEach((button) =>
+    button.addEventListener('click', () => {
+      handlers.onTechnique(button.dataset.techniqueId as TechniqueId);
+      setTechniqueOpen(false);
+      techniqueToggle.focus();
+    }),
+  );
+  technique.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !technique.classList.contains('is-open')) return;
+    event.stopPropagation();
+    setTechniqueOpen(false);
+    techniqueToggle.focus();
+  });
+  // As with the length menu: a click elsewhere closes it, and a click on the open area only closes it.
+  root.addEventListener(
+    'click',
+    (event) => {
+      if (!technique.classList.contains('is-open') || technique.contains(event.target as Node)) return;
+      setTechniqueOpen(false);
+      if ((event.target as Element).closest('[data-area]')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    true,
+  );
+
+  // After a session: how do you feel now?
+  const continueButton = root.querySelector<HTMLButtonElement>('[data-continue]')!;
+  const continueTechnique = root.querySelector<HTMLElement>('[data-continue-technique]')!;
+  continueButton.addEventListener('click', handlers.onContinue);
+  root.querySelector('[data-done]')!.addEventListener('click', handlers.onDone);
+
   const stopButton = root.querySelector<HTMLButtonElement>('[data-stop]')!;
   const pauseButton = root.querySelector<HTMLButtonElement>('[data-pause]')!;
   stopButton.addEventListener('click', handlers.onStop);
@@ -277,13 +417,36 @@ export function createShell(handlers: ShellHandlers): Shell {
   // --- About and support ---
   const about = root.querySelector<HTMLDialogElement>('[data-about-dialog]')!;
   const support = root.querySelector<HTMLDialogElement>('[data-support-dialog]')!;
+  // About's words scroll inside it, under a fixed title. They blur and fade at an edge
+  // only when there is more to scroll to past it, so nothing looks cut off.
+  const aboutClip = root.querySelector<HTMLElement>('[data-about-clip]')!;
+  const aboutScroll = root.querySelector<HTMLElement>('[data-about-scroll]')!;
+  const updateAboutEdges = () => {
+    const { scrollTop, clientHeight, scrollHeight } = aboutScroll;
+    aboutClip.classList.toggle('has-above', scrollTop > 1);
+    aboutClip.classList.toggle('has-below', scrollTop + clientHeight < scrollHeight - 1);
+  };
+  aboutScroll.addEventListener('scroll', updateAboutEdges, { passive: true });
+  new ResizeObserver(updateAboutEdges).observe(aboutScroll);
   root.querySelector('[data-about]')!.addEventListener('click', () => {
     root.classList.add('is-reading');
     about.showModal();
+    aboutScroll.scrollTop = 0;
+    updateAboutEdges();
+    // Focus goes to the words, ready to scroll with the keyboard, not to the X, which
+    // would otherwise show a focus ring the moment the window opens.
+    aboutScroll.focus({ preventScroll: true });
   });
   root.querySelector('[data-about-close]')!.addEventListener('click', () => about.close());
   about.addEventListener('close', () => root.classList.remove('is-reading'));
-  // Only the X closes it: not a click outside, and not the Escape key.
+  // A tap or click outside the window closes it, as does the X. The Escape key doesn't.
+  about.addEventListener('click', (event) => {
+    if (event.target !== about) return;
+    const box = about.getBoundingClientRect();
+    const inside =
+      event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    if (!inside) about.close();
+  });
   about.addEventListener('cancel', (event) => event.preventDefault());
   // Tapping beside the support message doesn't dismiss it, so it can't be lost by accident.
   root.querySelector('[data-support-close]')!.addEventListener('click', () => support.close());
@@ -454,9 +617,19 @@ export function createShell(handlers: ShellHandlers): Shell {
       pauseButton.innerHTML = paused ? icons.play : icons.pause;
       pauseButton.setAttribute('aria-label', paused ? strings.breath.resume : strings.breath.pause);
     },
+    setTechnique(id) {
+      techniqueValue.textContent = strings.techniques[id].name;
+      techniqueToggle.setAttribute('aria-label', strings.techniques.menuNow.replace('{technique}', strings.techniques[id].name));
+      techniqueOptions.forEach((option) => option.setAttribute('aria-pressed', String(option.dataset.techniqueId === id)));
+    },
+    setNextTechnique(id) {
+      continueButton.hidden = id === null;
+      if (id) continueTechnique.textContent = strings.techniques[id].name;
+    },
     setMode(mode) {
       if (root.dataset.mode === mode) return;
       setDurationOpen(false);
+      setTechniqueOpen(false);
 
       // Note where each line is now, even if it's mid-animation, so a quick second tap stays smooth.
       const before = greetingLines.map((line) => line.getBoundingClientRect());
@@ -526,13 +699,14 @@ export function createShell(handlers: ShellHandlers): Shell {
           .replace('{next}', strings.voice.languages[next.code]),
       );
     },
-    setListening(listening) {
-      if (!mic) return;
-      mic.classList.toggle('is-listening', listening);
-      mic.innerHTML = listening ? icons.mic : icons.micOff;
+    setListening(next) {
+      if (!mic || listening === next) return;
+      listening = next;
+      // While listening the mic becomes an X, and a tick takes the send arrow's place.
+      mic.innerHTML = listening ? icons.close : icons.micOff;
+      mic.setAttribute('aria-label', listening ? strings.composer.micCancel : strings.composer.mic);
       languageButton?.classList.toggle('is-shown', listening);
-      mic.setAttribute('aria-pressed', String(listening));
-      mic.setAttribute('aria-label', listening ? strings.composer.micStop : strings.composer.mic);
+      syncDraft();
     },
     showSupport() {
       root.classList.add('is-supporting');

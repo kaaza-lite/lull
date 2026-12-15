@@ -1,6 +1,6 @@
 # Lull
 
-A calm web app that helps people through anxiety and difficult emotions. Tap how you feel, as many feelings as you like, or write or say it. A soft glowing circle then guides your breathing, in quiet colours chosen for those feelings.
+A calm web app that helps people through anxiety and difficult emotions. Tap how you feel, as many feelings as you like, or write or say it. A soft glowing circle then guides your breathing, in quiet colours chosen for those feelings, with a technique suited to them: cyclic sighing for panic, a longer exhale for anxiety, box breathing for anger or overwhelm, 4-7-8 for tension, and even breathing for sadness or restlessness. When several feelings are chosen, the most urgent one decides. When the session ends, Lull asks how you feel now, and carries on with whatever feelings remain.
 
 What someone writes is kept only in their own browser, until they clear its data for this site. The app never sends it anywhere, and text that triggers the support message isn't saved. There are no accounts and no analytics. The app has no server: it's a static site that runs in the browser. If someone uses the microphone, their browser's speech service may process the audio.
 
@@ -41,7 +41,8 @@ Microphone access needs a secure address, so the mic can't be tested this way. I
 | The pills, their order, and each feeling's circle and background colours | `src/config/emotions.ts` |
 | The words that detect each feeling, and the distress phrases | `src/config/keywords.ts` |
 | Helplines, by country | `src/config/helplines.ts` |
-| Breathing pace and session lengths | `src/breath/rhythm.ts` |
+| The breathing techniques, their counts, which feeling gets which, and whether their menu shows | `src/config/techniques.ts` |
+| Session lengths | `src/breath/rhythm.ts` |
 | The opening screen's still circle, including its 10% visibility | `resting` in `src/config/emotions.ts` |
 | Spacing, type, glass, fade speed | `src/styles.css` |
 | The tone under the breathing | Add a file to `public/sounds/breath/`. See the README in `public/sounds/` |
@@ -59,7 +60,8 @@ src/
   history.ts         keeps past entries in this browser
   ui/shell.ts        the one screen: greeting, feelings, text field, About, support
   ui/speech.ts       turns speech into text
-  breath/rhythm.ts   the breathing pace
+  config/techniques.ts the breathing techniques
+  breath/rhythm.ts   plays a technique, breath by breath
   breath/circle.ts   paints the glowing circle
   audio/             the quiet tone
 public/sounds/       your own audio file

@@ -86,7 +86,37 @@ class AudioEngine {
     this.breath.gain.setTargetAtTime(hold ? 0 : 0.62, now, hold ? 0.25 : 0.2);
   }
 
-  /** Holds the sound while the page is hidden, because the breathing clock holds too. */
+  /**
+   * While the page is hidden, nothing draws frames, so the swell can't follow the circle.
+   * Instead the whole rest of the session's swell is handed to the audio system at once:
+   * `level(t)` gives the breath, from 0 to 1, t seconds from now. After `seconds` the tone
+   * fades away, as the session has ended.
+   */
+  followBreath(level: (t: number) => number, seconds: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.breath || this.holding || seconds <= 0.1) return;
+    const STEP = 0.05;
+    const count = Math.max(2, Math.ceil(seconds / STEP) + 1);
+    const curve = new Float32Array(count);
+    for (let i = 0; i < count; i++) curve[i] = 0.62 + 0.38 * level((i / (count - 1)) * seconds);
+    const start = ctx.currentTime + 0.02;
+    this.breath.gain.cancelScheduledValues(ctx.currentTime);
+    this.breath.gain.setValueAtTime(this.breath.gain.value, ctx.currentTime);
+    this.breath.gain.setValueCurveAtTime(curve, start, seconds);
+    this.breath.gain.setTargetAtTime(0, start + seconds, 0.6);
+  }
+
+  /** The page is back: the circle takes over the swell again from where it is. */
+  stopFollowing(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.breath) return;
+    const now = ctx.currentTime;
+    const value = this.breath.gain.value;
+    this.breath.gain.cancelScheduledValues(now);
+    this.breath.gain.setValueAtTime(value, now);
+  }
+
+  /** Holds the sound while the page is hidden and no session is breathing. */
   setPaused(paused: boolean): void {
     if (!this.ctx) return;
     void (paused ? this.ctx.suspend() : this.ctx.resume());
