@@ -1,0 +1,1433 @@
+/* Registered so the list's soft edges can ease in and out as it scrolls. */
+@property --fade-top {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 14px;
+}
+@property --fade-bottom {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 14px;
+}
+
+:root {
+  --ink: #f1f7f5;
+  --ink-soft: #c6d6d3;
+  /* One glass everywhere: barely tinted and blurred, with the colour behind it turned up. */
+  --glass: rgba(255, 255, 255, 0.06);
+  --glass-blur: blur(24px) saturate(2.2) brightness(0.85);
+  --glass-hover: rgba(255, 255, 255, 0.07);
+  --glass-on: rgba(255, 255, 255, 0.13);
+  --line: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(255, 255, 255, 0.36);
+  /* The border on a chosen pill and on the text field while typing: thin and slightly blurred, so it glows softly. */
+  --ring: inset 0 0 1.5px 0.5px rgba(255, 255, 255, 0.34);
+  /* The hover glow inside pills and the text field: kept faint, at the same 6% as their fill. */
+  --pill-glow: inset 0 0 10px rgba(255, 255, 255, 0.06);
+  --accent: #e6efec;
+  --accent-ink: #10201f;
+  --scene: #0b1a1f;
+  --scene-circle: #5f8488;
+  --scene-tint: #5f8488;
+  --serif: 'Averia Serif Libre', Georgia, serif;
+  --orb-y: 40dvh;
+  --orb-size: 200px;
+  --fade: 500ms;
+  /* The length menu and the timer take turns at the top: one leaves, then the other arrives. */
+  --swap-out: 450ms;
+  --swap-in: 750ms;
+  --history-row: 27px;
+  --ease: cubic-bezier(0.33, 0, 0.2, 1);
+  --gutter: max(16px, env(safe-area-inset-left));
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: 'Google Sans Flex Variable', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  letter-spacing: 0;
+  -webkit-font-smoothing: antialiased;
+  text-size-adjust: 100%;
+}
+
+body {
+  background: var(--scene);
+  transition: background-color 1800ms var(--ease);
+}
+
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Frosted glass ---------- */
+
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  /* No border at rest: one shows only on hover, while typing, or on a chosen feeling. */
+}
+
+/* ---------- The screen ---------- */
+
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100lvh;
+  display: block;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+}
+
+.shell {
+  position: absolute;
+  inset: 0;
+}
+
+.topbar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+}
+/* "Lull" and, right beside it, the button that opens About. */
+.topbar__start {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+/* Like the menu buttons: no fill at rest, a faint soft fill on hover and press. */
+.info-button {
+  position: relative;
+  isolation: isolate;
+  --soft-fill: transparent;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--ink-soft);
+}
+/* The tap area reaches a little past the small button, up to the logotype but not over it. */
+.info-button::after {
+  content: '';
+  position: absolute;
+  inset: -6px -6px -6px -4px;
+}
+.info-button svg {
+  width: 12px;
+  height: 12px;
+}
+.info-button::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--soft-fill);
+  filter: blur(3px);
+  transition: background var(--fade) var(--ease);
+}
+.info-button:active {
+  --soft-fill: rgba(255, 255, 255, 0.05);
+}
+@media (hover: hover) {
+  .info-button:hover {
+    --soft-fill: rgba(255, 255, 255, 0.05);
+  }
+}
+.brand {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1;
+}
+[data-mute] {
+  transition: opacity var(--fade) var(--ease);
+}
+
+/* ---------- Bottom of the screen: the same on every state ---------- */
+
+.dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-width: 672px;
+  margin: 0 auto;
+  padding: 0 var(--gutter) max(12px, env(safe-area-inset-bottom));
+}
+
+.greeting {
+  margin: 0 0 20px;
+  font-size: 20px;
+  font-weight: 300;
+  line-height: 1.32;
+  text-align: center;
+  text-wrap: balance;
+}
+/* Each line settles on its own, shrinking towards its centre. */
+.greeting > span {
+  display: block;
+  transform-origin: top center;
+}
+
+[data-mode='breathing'] .greeting {
+  font-size: 16px;
+}
+
+.chips {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+/*
+ * Phones: the feelings sit in two centred rows, four then three. An invisible
+ * full-width item after the fourth forces the break; the rows keep their 8px gap
+ * through margins, so that invisible row adds no height.
+ */
+@media (min-width: 360px) and (max-width: 719px) {
+  .chips {
+    row-gap: 0;
+  }
+  .chips::after {
+    content: '';
+    flex-basis: 100%;
+    order: 1;
+  }
+  .chips li:nth-child(n + 5) {
+    order: 2;
+    margin-top: 8px;
+  }
+}
+/* Narrower phones: slightly tighter pills, so four still fit on the first row. */
+@media (min-width: 360px) and (max-width: 399px) {
+  .chips {
+    column-gap: 6px;
+  }
+  .chips .chip {
+    padding: 0 10px;
+    gap: 6px;
+  }
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  isolation: isolate;
+  --soft-fill: rgba(255, 255, 255, 0.06);
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: #dedede;
+  transition:
+    background var(--fade) var(--ease),
+    box-shadow var(--fade) var(--ease),
+    transform 240ms var(--ease);
+}
+/* The fill: soft and blurred, with no edge, like the other quiet buttons. */
+.chip::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--soft-fill);
+  filter: blur(3px);
+  transition: background var(--fade) var(--ease);
+}
+/* The dot: a true circle, softened so it glows rather than sits as a hard point. */
+.chip__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tint);
+  box-shadow: 0 0 6px var(--tint);
+  filter: blur(1.2px);
+}
+/* A 1px gradient border, shown on hover and press: white fading to grey. */
+.chip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(140, 140, 140, 0.14) 100%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--fade) var(--ease);
+}
+.chip:not([aria-pressed='true']):active {
+  box-shadow:
+    inset 0 0 0 1px transparent,
+    var(--pill-glow);
+}
+.chip:not([aria-pressed='true']):active::after {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .chip:not([aria-pressed='true']):hover {
+    box-shadow:
+      inset 0 0 0 1px transparent,
+      var(--pill-glow);
+  }
+  .chip:not([aria-pressed='true']):hover::after {
+    opacity: 1;
+  }
+}
+/* A chosen pill: the same fill as the others, marked only by the soft border. No inner glow, even on hover or press. */
+.chip[aria-pressed='true'] {
+  box-shadow: var(--ring);
+}
+
+.composer {
+  position: relative;
+  isolation: isolate;
+  /* The same soft fill as the pills. */
+  --soft-fill: rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 0 4px 0 0;
+  border-radius: 20px;
+  transition: box-shadow var(--fade) var(--ease);
+}
+.composer .icon-button {
+  width: 32px;
+  height: 32px;
+  margin: 4px 0;
+}
+/* Mic and send sit close together, so their tap areas don't overlap. */
+.composer .icon-button::after {
+  inset: -4px -2px;
+}
+.composer:focus-within {
+  --soft-fill: rgba(255, 255, 255, 0.08);
+  box-shadow: var(--ring);
+}
+/* The fill: soft and blurred with no edge, exactly like the pills. */
+.composer::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--soft-fill);
+  filter: blur(3px);
+  transition: background var(--fade) var(--ease);
+}
+/* The same hover as the pills: a soft glow inside, and the border turns to a white-to-grey gradient. */
+.composer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(140, 140, 140, 0.14) 100%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--fade) var(--ease);
+}
+@media (hover: hover) {
+  .composer:not(:focus-within):hover {
+    box-shadow:
+      inset 0 0 0 1px transparent,
+      var(--pill-glow);
+  }
+  .composer:not(:focus-within):hover::after {
+    opacity: 1;
+  }
+  .composer:focus-within:hover {
+    box-shadow:
+      var(--ring),
+      var(--pill-glow);
+  }
+}
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 30dvh;
+  padding: 8px 6px 8px 16px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  /* Long text still scrolls, with no bar, and fades before it reaches the border. */
+  overflow-y: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 8px), transparent 100%);
+  font-size: 13px; /* matches the pills */
+  font-weight: 300;
+  line-height: 24px;
+}
+.composer textarea::-webkit-scrollbar {
+  display: none;
+}
+.composer textarea::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+.icon-button {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  transition:
+    background var(--fade) var(--ease),
+    transform 240ms var(--ease);
+}
+.icon-button svg {
+  width: 16px;
+  height: 16px;
+}
+/* Reaches a little past the visible button, so it's still easy to tap. */
+.icon-button::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+.icon-button:active {
+  transform: scale(0.94);
+}
+@media (hover: hover) {
+  .icon-button:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
+/*
+ * X, mute, mic and send: their fill is a blurred circle behind the icon, so it has no
+ * hard edge. Set --soft-fill to change how strong it is.
+ */
+.composer .icon-button,
+.dialog__x,
+[data-mute] {
+  isolation: isolate;
+}
+.composer .icon-button::before,
+.dialog__x::before,
+[data-mute]::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--soft-fill, transparent);
+  filter: blur(3px);
+  transition: background var(--fade) var(--ease);
+}
+@media (hover: hover) {
+  .composer .icon-button:hover,
+  .dialog__x:hover,
+  [data-mute]:hover {
+    background: transparent;
+  }
+  /* The buttons inside the text field are plain icons: a faint soft fill only on hover and press. */
+  [data-mic]:hover,
+  .send:not([aria-disabled='true']):hover {
+    --soft-fill: rgba(255, 255, 255, 0.05);
+  }
+}
+[data-mute] {
+  --soft-fill: rgba(255, 255, 255, 0.08);
+}
+@media (hover: hover) {
+  [data-mute]:hover {
+    --soft-fill: rgba(255, 255, 255, 0.16);
+  }
+}
+/* The EN / PL switch: small 10px letters, in the same bright colour as the icons beside it. */
+.composer .language {
+  transition:
+    width 450ms var(--ease),
+    margin 450ms var(--ease),
+    opacity 450ms var(--ease),
+    visibility 0s linear 0s;
+}
+.composer .language:not(.is-shown) {
+  width: 0;
+  margin-right: -4px; /* takes back the gap beside it, so the mic sits where it would */
+  opacity: 0;
+  visibility: hidden;
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    width 450ms var(--ease),
+    margin 450ms var(--ease),
+    opacity 300ms var(--ease),
+    visibility 0s linear 450ms;
+}
+.language {
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 300;
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .language:hover {
+    --soft-fill: rgba(255, 255, 255, 0.05);
+  }
+}
+/* No fill of their own at rest (the field's fill would otherwise carry over into them). */
+:where(.composer .icon-button) {
+  --soft-fill: transparent;
+}
+.composer .icon-button:not([aria-disabled='true']):active {
+  --soft-fill: rgba(255, 255, 255, 0.05);
+}
+/* While listening the mic keeps that faint fill, like a chosen option. */
+.is-listening {
+  --soft-fill: rgba(255, 255, 255, 0.05);
+}
+.send {
+  color: var(--ink);
+}
+/* Nothing to send yet: the same plane, a touch quieter. */
+.send {
+  transition: color var(--fade) var(--ease);
+}
+.send[aria-disabled='true'] {
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+/*
+ * Past entries, under the text field, folded away behind one button until asked
+ * for. There is no background: the mood's own colour shows straight through. The
+ * open list grows one row per entry, up to four, then scrolls. Rows only dissolve at an edge when there is more to scroll to.
+ */
+.history {
+  --fade-top: 14px;
+  --fade-bottom: 14px;
+  position: relative;
+  transition:
+    --fade-top var(--fade) var(--ease),
+    --fade-bottom var(--fade) var(--ease);
+}
+.history.has-above {
+  /* Padding plus two rows, so the fade covers the first two entries. */
+  --fade-top: calc(2 * var(--history-row) + 14px);
+}
+.history.has-below {
+  --fade-bottom: calc(2 * var(--history-row) + 14px);
+}
+/* Opens and closes the list. No fill at rest; the soft fill of Stop and Resume shows on hover and press. */
+.history__toggle {
+  position: relative;
+  isolation: isolate;
+  --soft-fill: transparent;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  margin: 8px auto 0;
+  padding: 0 16px;
+  font-size: 12px;
+  font-weight: 300;
+  color: var(--ink-soft);
+}
+.history__toggle::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--soft-fill);
+  filter: blur(3px);
+  transition: background var(--fade) var(--ease);
+}
+.history__toggle:active {
+  --soft-fill: rgba(255, 255, 255, 0.05);
+}
+@media (hover: hover) {
+  .history__toggle:hover {
+    --soft-fill: rgba(255, 255, 255, 0.05);
+  }
+}
+.history__toggle svg {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--fade) var(--ease);
+}
+.history.is-open .history__toggle svg {
+  transform: rotate(180deg);
+}
+/*
+ * The list's room is kept even while it's closed, so opening and closing never
+ * moves the text field or anything else: the rows just unveil downwards.
+ */
+.history__panel {
+  clip-path: inset(0 0 100% 0);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    clip-path var(--fade) var(--ease),
+    opacity var(--fade) var(--ease),
+    visibility var(--fade);
+}
+.history.is-open .history__panel {
+  clip-path: inset(0);
+  opacity: 1;
+  visibility: visible;
+}
+/* The sheet's title and X: only on short screens, where the list opens as a sheet. */
+.history__head {
+  display: none;
+}
+.history__title {
+  margin: 0 44px 2px 0;
+  font-size: 20px;
+  font-weight: 300;
+  line-height: 1.5;
+}
+.history__clip {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+/* A faint blur over each edge, so rows go out of focus as they fade. */
+.history__clip::before,
+.history__clip::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(2.5px);
+  backdrop-filter: blur(2.5px);
+}
+.history__clip::before {
+  top: 0;
+  height: var(--fade-top);
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
+  mask-image: linear-gradient(to bottom, #000, transparent);
+}
+.history__clip::after {
+  bottom: 0;
+  height: var(--fade-bottom);
+  -webkit-mask-image: linear-gradient(to top, #000, transparent);
+  mask-image: linear-gradient(to top, #000, transparent);
+}
+.history__list {
+  --edge-top: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgba(0, 0, 0, 0.1) calc(var(--fade-top) * 0.25),
+    rgba(0, 0, 0, 0.42) calc(var(--fade-top) * 0.55),
+    rgba(0, 0, 0, 0.8) calc(var(--fade-top) * 0.8),
+    #000 var(--fade-top)
+  );
+  --edge-bottom: linear-gradient(
+    to top,
+    transparent 0,
+    rgba(0, 0, 0, 0.1) calc(var(--fade-bottom) * 0.25),
+    rgba(0, 0, 0, 0.42) calc(var(--fade-bottom) * 0.55),
+    rgba(0, 0, 0, 0.8) calc(var(--fade-bottom) * 0.8),
+    #000 var(--fade-bottom)
+  );
+  max-height: min(calc(4 * var(--history-row) + 28px), 30dvh);
+  margin: 0;
+  padding: 14px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  scrollbar-color: rgba(255, 255, 255, 0.32) transparent;
+  list-style: none;
+  font-size: 12px;
+  font-weight: 300;
+  line-height: 17px;
+  -webkit-mask-image: var(--edge-top), var(--edge-bottom);
+  mask-image: var(--edge-top), var(--edge-bottom);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+.history__list:focus-visible {
+  outline-offset: -4px;
+}
+.history__list li {
+  position: relative;
+  isolation: isolate;
+  --soft-fill: transparent;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 5px 12px;
+}
+/* Hover: the same faint, blurred fill as the session-length options. */
+.history__list li::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--soft-fill);
+  filter: blur(3px);
+  transition: background var(--fade) var(--ease);
+}
+@media (hover: hover) {
+  .history__list li:hover {
+    --soft-fill: rgba(255, 255, 255, 0.05);
+  }
+}
+.history__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* A new entry opens its own space, which lifts everything above it, then surfaces out of focus. */
+.history__list li.is-new {
+  overflow: hidden;
+  animation:
+    history-open 700ms var(--ease) both,
+    history-surface 1100ms var(--ease) 150ms both;
+}
+@keyframes history-open {
+  from {
+    height: 0;
+    padding-block: 0;
+  }
+  to {
+    height: var(--history-row);
+    padding-block: 5px;
+  }
+}
+@keyframes history-surface {
+  from {
+    opacity: 0;
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+.history__when {
+  flex: none;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+/* With nothing saved there's no button either: just the gap, 28px here plus 12px above the note. */
+.history.is-empty .history__toggle {
+  display: none;
+}
+
+
+/* ---------- Breathing ---------- */
+
+.cue {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--orb-y);
+  margin: 0;
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: 26px;
+  font-weight: 300;
+  transform-origin: center;
+  text-shadow: 0 1px 18px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  opacity: 0;
+}
+/*
+ * Two copies of the words. The liquid copy runs through the gooey filter, so its
+ * letters melt together. The clear copy sits on top and takes over as lungs fill.
+ */
+.cue__clear,
+.cue__liquid {
+  display: block;
+}
+.cue__liquid {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  filter: url(#cue-goo);
+  text-shadow: none;
+}
+/* An open keyboard leaves little room, so the cue steps aside. */
+.is-cramped .cue {
+  opacity: 0 !important;
+}
+
+/* The whole open area around the circle is one button: start, pause and resume. */
+.breath-area {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 64px;
+  height: calc(var(--dock-top, 60dvh) - 64px);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.breath-area:focus-visible {
+  outline-offset: -6px;
+}
+
+/* Before starting: the session length and note sit where the circle is. */
+.prep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--prep-y, var(--orb-y));
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0 var(--gutter);
+  pointer-events: none;
+  transition:
+    opacity 420ms var(--ease) 180ms,
+    visibility 0s linear 180ms;
+}
+.prep button {
+  pointer-events: auto;
+}
+[data-mode='breathing'] .prep,
+.is-short .prep,
+.is-reading .prep,
+.is-supporting .prep {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 150ms var(--ease),
+    visibility 0s linear 150ms;
+}
+/* When there's no room, it leaves at once so it never sits over the greeting. */
+.is-short .prep {
+  transition: none;
+}
+.prep__note {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 300;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--ink-soft);
+}
+/* Round icon buttons: a 16px icon in a 32px button. */
+.session__stop,
+.session__pause {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+.session__stop svg,
+.session__pause svg {
+  width: 16px;
+  height: 16px;
+}
+/* The stop square reads heavier than the bars beside it, so it's drawn a little smaller. */
+.session__stop svg {
+  width: 14px;
+  height: 14px;
+}
+.session__stop::before,
+.session__pause::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--soft-fill, transparent);
+  filter: blur(3px);
+  transition: background var(--fade) var(--ease);
+}
+.session__stop,
+.session__pause {
+  --soft-fill: rgba(255, 255, 255, 0.08);
+}
+@media (hover: hover) {
+  .session__stop:hover,
+  .session__pause:hover {
+    --soft-fill: rgba(255, 255, 255, 0.16);
+  }
+}
+
+/*
+ * Before a session: the session length, a small menu at the top centre. It looks
+ * like "My previous emotions": no fill at rest, a faint soft fill on hover, and the
+ * chosen length keeps that fill.
+ */
+.duration {
+  position: absolute;
+  z-index: 2;
+  top: max(15px, calc(env(safe-area-inset-top) + 9px));
+  left: 50%;
+  transform: translateX(-50%);
+  /* Coming back: waits for the timer to leave first. */
+  transition:
+    opacity var(--swap-in) var(--ease) var(--swap-out),
+    visibility 0s linear var(--swap-out);
+}
+[data-mode='breathing'] .duration,
+.is-reading .duration,
+.is-supporting .duration {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--swap-out) var(--ease),
+    visibility 0s linear var(--swap-out);
+}
+.duration__toggle,
+.duration__option {
+  position: relative;
+  isolation: isolate;
+  --soft-fill: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 16px;
+  font-size: 12px;
+  font-weight: 300;
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+.duration__toggle::before,
+.duration__option::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--soft-fill);
+  filter: blur(3px);
+  transition: background var(--fade) var(--ease);
+}
+.duration__toggle:active,
+.duration__option:active,
+.duration__option[aria-pressed='true'] {
+  --soft-fill: rgba(255, 255, 255, 0.05);
+}
+@media (hover: hover) {
+  .duration__toggle:hover,
+  .duration__option:hover {
+    --soft-fill: rgba(255, 255, 255, 0.05);
+  }
+}
+.duration__toggle svg {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--fade) var(--ease);
+}
+.duration.is-open .duration__toggle svg {
+  transform: rotate(180deg);
+}
+/* The lengths unveil downwards under the button, with no background of their own. */
+.duration__menu {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+  transform: translateX(-50%);
+  clip-path: inset(0 -16px 100% -16px);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    clip-path var(--fade) var(--ease),
+    opacity var(--fade) var(--ease),
+    visibility var(--fade);
+}
+.duration.is-open .duration__menu {
+  clip-path: inset(0 -16px -16px -16px);
+  opacity: 1;
+  visibility: visible;
+}
+
+/* During a session: the time left, centred at the top, with Pause (or Resume) and Stop under it. */
+.session {
+  position: absolute;
+  z-index: 1;
+  top: max(15px, calc(env(safe-area-inset-top) + 9px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  height: 32px;
+  font-size: 13px;
+  font-weight: 300;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--swap-out) var(--ease),
+    visibility 0s linear var(--swap-out);
+}
+[data-mode='breathing'] .session {
+  opacity: 1;
+  visibility: visible;
+  /* Arriving: waits for the length menu to leave first. */
+  transition:
+    opacity var(--swap-in) var(--ease) var(--swap-out),
+    visibility 0s linear var(--swap-out);
+}
+.is-supporting .session {
+  opacity: 0;
+  visibility: hidden;
+}
+.session .session__stop,
+.session .session__pause {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  pointer-events: auto;
+  transition:
+    transform var(--fade) var(--ease),
+    opacity var(--fade) var(--ease),
+    visibility var(--fade);
+}
+/* Side by side, meeting under the middle of the timer. */
+.session .session__stop {
+  transform: translateX(2px);
+}
+.session .session__pause {
+  transform: translateX(calc(-100% - 2px));
+}
+.session__time {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+/* Used only where WebGL isn't available. */
+.fallback-orb {
+  position: absolute;
+  left: 50%;
+  top: var(--orb-y);
+  width: var(--orb-size);
+  height: var(--orb-size);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--scene-circle);
+  box-shadow: 0 0 70px 24px rgba(255, 255, 255, 0.05);
+  filter: blur(4px);
+}
+
+/* ---------- Toast and dialog ---------- */
+
+.toast {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  top: max(62px, calc(env(safe-area-inset-top) + 56px));
+  width: max-content;
+  max-width: calc(100vw - 40px);
+  transform: translateX(-50%);
+  padding: 11px 18px;
+  border-radius: 20px;
+  background: rgba(20, 30, 32, 0.92);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 15px;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--fade) var(--ease);
+}
+.toast.is-visible {
+  opacity: 1;
+}
+
+.dialog {
+  width: min(460px, calc(100vw - 32px));
+  padding: 26px 26px 20px;
+  border: 0;
+  border-radius: 26px;
+  color: var(--ink);
+  background: #142326;
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 30px 80px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transition:
+    opacity var(--fade) var(--ease),
+    display var(--fade) allow-discrete,
+    overlay var(--fade) allow-discrete;
+}
+.dialog[open] {
+  opacity: 1;
+}
+@starting-style {
+  .dialog[open] {
+    opacity: 0;
+  }
+}
+/*
+ * Both windows sit in the middle of the screen, whatever its height. On a short
+ * screen they cover what's underneath and scroll inside, rather than slipping
+ * off the top.
+ */
+.dialog--about,
+.dialog--support {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dialog::backdrop {
+  background: rgba(4, 10, 12, 0.55);
+}
+.dialog h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+  font-weight: 400;
+}
+.dialog p {
+  margin: 0 0 12px;
+  color: var(--ink-soft);
+}
+.dialog--about {
+  width: min(420px, calc(100vw - 32px));
+  padding: 22px 24px 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.23);
+  -webkit-backdrop-filter: blur(16.4px);
+  backdrop-filter: blur(16.4px);
+  box-shadow: inset 0 0 26px rgba(255, 255, 255, 0.07);
+}
+.dialog--about::backdrop,
+.dialog--support::backdrop {
+  background: transparent;
+}
+.dialog--about h2,
+.dialog--support h2 {
+  margin: 0 44px 10px 0;
+  font-size: 16px;
+  font-weight: 300;
+  line-height: 1.5;
+}
+.brand-word {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 17px;
+}
+.dialog--about p,
+.dialog--support p {
+  font-size: 13px; /* matches the pills */
+  font-weight: 300;
+  color: var(--ink);
+}
+.dialog__x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+@media (hover: hover) {
+  .dialog__x:hover {
+    --soft-fill: rgba(255, 255, 255, 0.12);
+  }
+}
+
+/*
+ * Each row of tiles shares two lines of the grid, one for the name and one for the
+ * words under it, so all the words in a row start at the same height even when a
+ * name wraps.
+ */
+.help-lines {
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Each tile is as tall as its words: the same 14px padding all round. */
+  grid-auto-rows: auto auto;
+  gap: 8px;
+}
+.help-lines li {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 16px;
+  min-width: 0;
+}
+/* A leftover tile takes the whole row, and isn't forced square. */
+.help-lines li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.help-line {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 16px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 12px;
+  color: var(--ink);
+  text-decoration: none;
+  background: rgba(255, 226, 196, 0.07);
+  transition: background var(--fade) var(--ease);
+}
+@media (hover: hover) {
+  .help-line:hover {
+    background: rgba(255, 226, 196, 0.12);
+  }
+}
+.help-line strong {
+  display: block;
+  font-size: 26px; /* the same as "Breathe in" and "Breathe out" */
+  font-weight: 300;
+  line-height: 1.2;
+}
+.help-line span {
+  display: block;
+  font-size: 13px;
+  font-weight: 300;
+  color: var(--ink);
+}
+.dialog .help-emergency {
+  margin: 0 0 12px;
+}
+.help-emergency a {
+  color: var(--ink);
+  font-weight: 300;
+  text-underline-offset: 3px;
+}
+/* The message stands alone: the controls behind it fade away until it's closed. */
+.dock {
+  transition: opacity var(--fade) var(--ease);
+}
+.is-supporting .dock {
+  opacity: 0;
+}
+.dialog--support {
+  container-type: inline-size;
+  /* It takes focus itself when it opens, so no tile looks selected. Tab still shows the ring. */
+  outline: none;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 22px 24px 12px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.23);
+  -webkit-backdrop-filter: blur(16.4px);
+  backdrop-filter: blur(16.4px);
+  /* A faint amber glow inside, like lamplight: warm and close rather than alarming. */
+  box-shadow: inset 0 0 32px rgba(255, 196, 140, 0.1);
+}
+
+/*
+ * The title, the X and "call 112" always stay in view; on a short screen only the
+ * message and the helplines between them scroll.
+ */
+.dialog--support[open] {
+  display: flex;
+  flex-direction: column;
+}
+.support__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the keyboard focus ring around the tiles. */
+  margin: 0 -4px;
+  padding: 0 4px;
+  /* Tiles fade out at the bottom edge as they scroll, instead of being cut off. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+}
+.dialog--support .help-emergency {
+  flex: none;
+}
+
+/* The smallest phones: more room for the words in each tile. */
+@media (max-width: 360px) {
+  .dialog--support {
+    padding-inline: 16px;
+  }
+  .help-line {
+    padding: 10px;
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fade: 700ms;
+  }
+  .icon-button:active {
+    transform: none;
+  }
+  .history__list li.is-new {
+    animation: history-fade 700ms var(--ease) both;
+  }
+  @keyframes history-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* ---------- Larger screens ---------- */
+
+@media (min-width: 720px) {
+  :root {
+    --gutter: 32px;
+  }
+  .dock {
+    max-width: 900px;
+    padding-bottom: 20px;
+  }
+  .composer,
+  .history {
+    width: 100%;
+    max-width: 608px;
+    margin-inline: auto;
+  }
+}
+
+/* Small phones: the text field stops growing sooner, so the greeting stays clear of the top bar. */
+@media (max-height: 700px) {
+  .composer textarea {
+    max-height: 88px;
+  }
+}
+
+/* Short screens, such as a phone in landscape or an open keyboard. */
+/*
+ * Short screens (a phone on its side, or with the keyboard open): the button stays,
+ * but the list floats upwards over the empty space around the circle instead of
+ * taking room below the text field, so nothing moves or gets squeezed.
+ */
+@media (max-height: 560px) {
+  .history__panel {
+    position: fixed;
+    z-index: 3;
+    left: 50%;
+    bottom: 0;
+    width: 100vw;
+    /* The same side spacing as "Lull" and the mute button above, so everything lines up. */
+    padding: 22px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    border-radius: 12px 12px 0 0;
+    background: rgba(0, 0, 0, 0.23);
+    -webkit-backdrop-filter: blur(16.4px);
+    backdrop-filter: blur(16.4px);
+    box-shadow: inset 0 0 26px rgba(255, 255, 255, 0.07);
+    clip-path: none;
+    transform: translate(-50%, 100%);
+    transition:
+      transform var(--fade) var(--ease),
+      opacity var(--fade) var(--ease),
+      visibility var(--fade);
+  }
+  .history.is-open .history__panel {
+    clip-path: none;
+    transform: translate(-50%, 0);
+  }
+  .history__head {
+    display: block;
+  }
+  .history__title {
+    font-size: 14px;
+  }
+  /* The X sits right under the mute button. */
+  .history__panel .dialog__x {
+    top: 12px;
+    right: max(12px, env(safe-area-inset-right));
+  }
+  /* The entries start in line with the title; their hover fill can reach into the margin. */
+  .history__clip {
+    margin-left: -16px;
+  }
+  /*
+   * Inside the sheet's own blurred glass, the extra blur over the list's edges drew a
+   * hard line under the title. The fading alone is enough here, so the edge is soft.
+   */
+  .history__clip::before,
+  .history__clip::after {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .history__list {
+    max-height: min(calc(4 * var(--history-row) + 28px), calc(100dvh - 110px));
+  }
+
+}
