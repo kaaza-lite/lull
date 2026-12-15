@@ -6,7 +6,7 @@ What someone writes is kept only in their own browser, until they clear its data
 
 If someone writes something that suggests serious distress, no breathing starts. A warm message with helplines appears instead.
 
-**Status:** the app works. It runs locally for now.
+**Status:** the app works and is live on Vercel. Every push to `main` on GitHub deploys it again automatically.
 
 ## Run it on your computer
 
